@@ -126,15 +126,15 @@
       }
 
       .caption.is-animating .eyebrow {
-        animation-delay: 1.55s;
+        animation-delay: 2.5s;
       }
 
       .caption.is-animating .title {
-        animation-delay: 1.8s;
+        animation-delay: 2.8s;
       }
 
       .caption.is-animating .subtitle {
-        animation-delay: 2.08s;
+        animation-delay: 3.1s;
       }
     }
 
@@ -772,8 +772,8 @@
       const { points, sparkles } = createBouquetPoints();
 
       // Grid & Canvas state
-      const COLS = 92;
-      const ROWS = 60;
+      const COLS = 108;
+      const ROWS = 72;
       const zBuf = new Float32Array(COLS * ROWS);
       const charBuf = new Array(COLS * ROWS);
       const colorBuf = new Array(COLS * ROWS);
@@ -835,9 +835,9 @@
       wrap.addEventListener('pointercancel', endDrag);
 
       // Animation state
-      let isPaused = prefersReduced;
+      let isPaused = false;
       let animTime = 0;
-      let revealElapsed = prefersReduced ? 10 : 0;
+      let revealElapsed = 0;
       let lastFrameTs = performance.now();
 
       function syncControls() {
@@ -876,13 +876,8 @@
       replayBtn.addEventListener('click', triggerReplay);
 
       reducedMotionQuery.addEventListener('change', (e) => {
+        // Reduced motion only softens the sway amplitude (users can still pause via the button)
         prefersReduced = e.matches;
-        if (prefersReduced) {
-          isPaused = true;
-          revealElapsed = 10;
-          syncControls();
-          renderFrame();
-        }
       });
 
       // Normalized light direction (soft studio light from top-left-front)
@@ -902,19 +897,22 @@
         userRotY += (targetUserRotY - userRotY) * 0.14;
         userRotX += (targetUserRotX - userRotX) * 0.14;
 
-        // Gentle 3D sway & subtle breathing float
-        const swayY = prefersReduced ? 0.08 : Math.sin(animTime * 0.68) * 0.34;
-        const swayX = prefersReduced ? 0.02 : Math.sin(animTime * 0.44 + 0.7) * 0.06;
-        const bobY = prefersReduced ? 0 : Math.sin(animTime * 1.05) * 0.018;
+        // Reveal progress 0..1 over 3.2s (flowers → leaves & stems → ribbon, like the video)
+        const revealProgress = clamp(revealElapsed / 3.2, 0, 1);
+        const introEase = 1 - Math.pow(1 - revealProgress, 3);
 
-        const rotY = swayY + userRotY;
+        // 3D sway: bouquet turns side-to-side so the ASCII shading shifts live
+        const motionScale = prefersReduced ? 0.45 : 1;
+        const introSpin = (1 - introEase) * -1.1 * motionScale;
+        const swayY = Math.sin(animTime * 0.62) * 0.48 * motionScale * introEase;
+        const swayX = Math.sin(animTime * 0.41 + 0.7) * 0.08 * motionScale;
+        const bobY = Math.sin(animTime * 1.05) * 0.02 * motionScale;
+
+        const rotY = introSpin + swayY + userRotY;
         const rotX = swayX + userRotX;
 
         const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
         const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
-
-        // Reveal progress 0..1 over 2.35s
-        const revealProgress = clamp(revealElapsed / 2.35, 0, 1);
 
         // Isotropic projection scale so bouquet stays crisp and undistorted
         const pxPerUnit = Math.min(cssW * 0.54, cssH * 0.45);
@@ -968,12 +966,10 @@
           const sp = sparkles[i];
           if (revealProgress < sp.reveal) continue;
 
-          const twinkle = prefersReduced
-            ? 0.65
-            : 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(animTime * sp.speed + sp.phase));
+          const twinkle = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(animTime * sp.speed + sp.phase));
           if (twinkle < 0.34) continue;
 
-          const driftY = prefersReduced ? 0 : Math.sin(animTime * 0.6 + sp.phase) * 0.025;
+          const driftY = Math.sin(animTime * 0.6 + sp.phase) * 0.025 * motionScale;
           const rx1 = sp.x * cosY + sp.z * sinY;
           const rz1 = -sp.x * sinY + sp.z * cosY;
           const ry = (sp.y + driftY) * cosX - rz1 * sinX + bobY;
